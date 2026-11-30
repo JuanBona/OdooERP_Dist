@@ -11,4 +11,11 @@ docker exec supabase-db pg_dumpall -U postgres --clean --if-exists | gzip > "$DE
 tar -czf "$DESTINO/fotos-$F.tar.gz" -C "$AQUI/supabase/volumes" storage 2>/dev/null || true
 find "$DESTINO" -type f -mtime +30 -delete
 echo "$(date) backup ok: $DESTINO/base-$F.sql.gz"
+# Copia fuera del servidor (Google Drive) si está configurado el remoto "gdrive" de rclone.
+if command -v rclone >/dev/null && rclone listremotes 2>/dev/null | grep -q '^gdrive:$'; then
+  rclone copy "$DESTINO/base-$F.sql.gz" gdrive:rincon-backups \
+    && rclone delete gdrive:rincon-backups --min-age 60d \
+    && echo "$(date) copia en Drive ok" \
+    || echo "$(date) ERROR: falló la copia a Drive"
+fi
 # Restaurar (¡pisa la base actual!):  gunzip -c base-XXXX.sql.gz | docker exec -i supabase-db psql -U postgres -d postgres
