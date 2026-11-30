@@ -7,6 +7,7 @@ import { ChipCuenta, ChipEstado, fechaHora } from "./ui.jsx";
 import { PedidoRow } from "./Inicio.jsx";
 import { carritoDePedido, puedeEditarPedido } from "../lib/editarPedido";
 import logo from "../assets/logo.jpg";
+import { enviarRemitoWhatsApp } from "../lib/remitoPdf";
 import { descartar, useConexion } from "../lib/offline";
 import { useRestaurarScroll, useVista } from "../lib/vista";
 
@@ -427,6 +428,7 @@ export function PedidoDetalle() {
   const [confirmar, setConfirmar] = useState(null);
   const [nuevaFecha, setNuevaFecha] = useState(null); // camión: fecha elegida mientras se cambia
   const [devolviendo, setDevolviendo] = useState(false); // panel de devolución abierto
+  const [compartiendo, setCompartiendo] = useState(false);
   const p = db.pedidos.find(x => x.id === params.id);
   if (!p) return <div className="empty">Pedido no encontrado.</div>;
   const c = db.clientes.find(x => x.id === p.clienteId);
@@ -434,6 +436,12 @@ export function PedidoDetalle() {
   const idx = PASOS.findIndex(s => s[0] === p.estado);
   const accion = async (estado, txt) => { try { await api.cambiarEstado(user, p.id, estado, txt); toast(txt); setConfirmar(null); } catch (e) { toast(e.message); } };
   const admin = puede.administrar(user);
+  const compartir = async () => {
+    setCompartiendo(true);
+    try { const aviso = await enviarRemitoWhatsApp(p, c, v); if (aviso) toast(aviso); }
+    catch (e) { toast("No se pudo compartir el remito: " + e.message); }
+    finally { setCompartiendo(false); }
+  };
   const volverA = params.desde === "deposito" ? "deposito" : "pedidos"; // la lista de la que se vino, para no perder el lugar
   const cambiarCamion = async () => {
     const dow = diaSemana(nuevaFecha);
@@ -495,6 +503,7 @@ export function PedidoDetalle() {
           {p.estado === "porAutorizar" && puede.autorizar(user) && <button className="btn" disabled={cambioPendiente(p)} title={cambioPendiente(p) ? "Resolvé los cambios de precio o descuento primero" : ""} onClick={() => accion("pendiente", "Autorizado y enviado a depósito")}><Icon n="check" s={17} /> Autorizar</button>}
           {/* Administración imprime el remito en cualquier momento (también antes de autorizar); los demás roles, una vez preparado. */}
           {(admin ? !["anulado", "rechazado"].includes(p.estado) : ["preparado", "enReparto", "entregado"].includes(p.estado)) && <button className="btn sec" onClick={() => window.print()}><Icon n="imprimir" s={17} /> Imprimir remito</button>}
+          {!["anulado", "rechazado"].includes(p.estado) && <button className="btn sec" disabled={compartiendo} onClick={compartir}><Icon n="compartir" s={17} /> {compartiendo ? "Armando remito…" : "Enviar remito por WhatsApp"}</button>}
           {admin && ["enReparto", "entregado"].includes(p.estado) && !devolviendo && <button className="btn sec" onClick={() => setDevolviendo(true)}><Icon n="atras" s={17} /> Registrar devolución</button>}
           {admin && p.estado === "preparado" && <button className="btn brand" onClick={() => accion("enReparto", "Salió en reparto")}><Icon n="camion" s={17} /> Salió en reparto</button>}
           {admin && p.estado === "enReparto" && <>
