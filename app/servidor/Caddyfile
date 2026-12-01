@@ -18,3 +18,8 @@
 		file_server
 	}
 }
+
+# Dominio viejo: manda todo al dominio actual (celulares con la app guardada).
+rincondelsur.duckdns.org {
+	redir https://{$DOMINIO}{uri} permanent
+}
