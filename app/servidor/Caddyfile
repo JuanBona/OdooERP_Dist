@@ -3,6 +3,16 @@
 {$DOMINIO} {
 	encode zstd gzip
 
+	# Cabeceras de seguridad (HSTS, anti-iframe, anti-sniffing, sin versión del servidor).
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(self)"
+		-Server
+	}
+
 	# Supabase (login, datos, tiempo real y fotos)
 	@supabase path /auth/v1/* /rest/v1/* /realtime/v1/* /storage/v1/*
 	handle @supabase {
