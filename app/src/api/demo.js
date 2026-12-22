@@ -2,7 +2,7 @@
 // Implementa las mismas acciones que el backend de Supabase (ver supabase/schema.sql),
 // así la interfaz no cambia cuando se conecta la base real.
 import seed from "../seed.json";
-import { CAJA_DE_DEVOLUCION, calcPedido, cambioPendiente, cerrado, diaSemana, faltanDatosCheque, fechaEntrega, gananciaCobrada, hoyISO, nuevoEstadoPedido } from "../lib/reglas";
+import { CAJA_DE_DEVOLUCION, calcPedido, cambioPendiente, cerrado, diaSemana, faltanDatosCheque, fechaEntrega, gananciaCobrada, esMostrador, hoyISO, nuevoEstadoPedido, puede } from "../lib/reglas";
 
 const KEY = "rds-demo-v4";
 const listeners = new Set();
@@ -115,9 +115,10 @@ export const api = {
         }
       }
     });
+    const mostrador = esMostrador(user, c);
     const ped = {
-      id: db.seq++, clienteId, vendedorId: user.rol === "vendedor" ? user.id : c.vendedorId,
-      fecha: fecha || hoyISO(), fechaEntrega: fechaEntrega(c.dia, fecha || hoyISO(), { excepciones: db.excepciones, vendedorId: c.vendedorId }), creado: new Date().toISOString(), estado: nuevoEstadoPedido(user),
+      id: db.seq++, clienteId, vendedorId: user.rol === "vendedor" ? user.id : c.vendedorId, mostrador,
+      fecha: fecha || hoyISO(), fechaEntrega: mostrador ? (fecha || hoyISO()) : fechaEntrega(c.dia, fecha || hoyISO(), { excepciones: db.excepciones, vendedorId: c.vendedorId }), creado: new Date().toISOString(), estado: nuevoEstadoPedido(user),
       lineas, total: suma - dt, descuentoTotal: dt, descTotalEstado: null, logTotal: [], obs: obs || "", hechos: [],
       historial: [{ fecha: new Date().toISOString(), usuario: user.nombre, txt: "Pedido cargado" }],
     };
@@ -151,6 +152,12 @@ export const api = {
     audit(user, confirmar ? "Confirmó pedido en la visita" : "Editó pedido", "#" + q.id);
     save();
     return q;
+  },
+
+  ordenarCamion(user, clienteIds) {
+    if (!puede.administrar(user)) throw new Error("Solo Administración o Gerencia ordenan los camiones");
+    clienteIds.forEach((id, i) => { db.clientes.find(c => c.id === id).ordenCarga = i + 1; });
+    save();
   },
 
   cambiarEstado(user, pedidoId, estado, txt) {

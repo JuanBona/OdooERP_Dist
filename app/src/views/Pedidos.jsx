@@ -2,7 +2,7 @@ import { Icon, Avatar } from "./icons.jsx";
 import React, { useEffect, useState } from "react";
 import { useApp } from "../App.jsx";
 import { api } from "../api";
-import { ESTADOS, bajoCosto, camionesDeSemana, diaSemana, fechaCorta, feriadoDe, fmt, hoyISO, lineasConCambio, lunesDe, nombreCamion, cambioPendiente, puede, sumarDias } from "../lib/reglas";
+import { ESTADOS, bajoCosto, camionesDeSemana, diaSemana, fechaCorta, feriadoDe, fmt, hoyISO, lineasConCambio, lugarDe, lunesDe, nombreCamion, cambioPendiente, puede, sumarDias } from "../lib/reglas";
 import { ChipCuenta, ChipEstado, fechaHora } from "./ui.jsx";
 import { PedidoRow } from "./Inicio.jsx";
 import { carritoDePedido, puedeEditarPedido } from "../lib/editarPedido";
@@ -111,15 +111,19 @@ function AutorizarTodos({ ps }) {
 
 // Los 5 camiones (martes a sábado) de un vendedor para la semana mostrada.
 //   resumen(ps) → { arriba, abajo }   renderItem(p) → pedido en la lista   acciones(ps) → botones del camión
+// Pedidos en el orden de carga del camión (lugar guardado de cada cliente); sin lugar, al final en el orden que venían.
+export const enOrdenDeCarga = (clientes, ps) => ps.map((p, i) => [lugarDe(clientes, p), i, p])
+  .sort((a, b) => (a[0] === b[0] ? 0 : a[0] < b[0] ? -1 : 1) || a[1] - b[1]).map(x => x[2]);
+
 export function Camiones({ nombre, ps, dias, clave, abierto, toggle, anidado, resumen, renderItem, acciones, extra, vacio = "No hay pedidos en este camión." }) {
   const { db } = useApp();
   const hoy = hoyISO();
   return dias.map(f => {
-    const delDia = ps.filter(p => p.fechaEntrega === f);
+    const delDia = enOrdenDeCarga(db.clientes, ps.filter(p => p.fechaEntrega === f));
     return (
       <div key={f} style={anidado ? { paddingLeft: 14, borderLeft: "3px solid var(--line)", marginLeft: 6 } : null}>
         <Fila icono="camion" titulo={`${nombreCamion(f)} ${nombre}`} sub={<>{fechaCorta(f)}{f === hoy ? " · hoy" : ""}{feriadoDe(db.feriados, f) && <b style={{ color: "var(--danger)" }}> · ⚠ Feriado: {feriadoDe(db.feriados, f).nombre}</b>}</>}
-          {...resumen(delDia)} extra={extra?.(delDia, `${nombreCamion(f)} ${nombre}`, f)} abierto={abierto(clave + "|" + f)} onToggle={() => toggle(clave + "|" + f)}>
+          {...resumen(delDia)} extra={extra?.(delDia, `${nombreCamion(f)} ${nombre}`, f, clave)} abierto={abierto(clave + "|" + f)} onToggle={() => toggle(clave + "|" + f)}>
           {acciones?.(delDia)}
           {delDia.length ? delDia.map(renderItem) : <div className="empty">{vacio}</div>}
         </Fila>
@@ -129,19 +133,31 @@ export function Camiones({ nombre, ps, dias, clave, abierto, toggle, anidado, re
 }
 
 // Un renglón por vendedor; al abrirlo aparecen sus 5 camiones. Si hay pedidos sin vendedor, aparece "Sin vendedor".
-export function PorVendedor({ ps, dias, abierto, toggle, ...resto }) {
+// Las ventas de mostrador (retiro en depósito) no van en ningún camión: tienen su propio renglón, si se pasan.
+export function PorVendedor({ ps: todos, dias, abierto, toggle, mostrador = [], renderMostrador, ...resto }) {
   const { db } = useApp();
+  const ps = todos.filter(p => !p.mostrador);
   const vendedores = db.usuarios.filter(u => u.rol === "vendedor");
   const conocidos = new Set(vendedores.map(v => v.id));
   const grupos = [
     ...vendedores.map(v => ({ clave: String(v.id), nombre: v.nombre, ps: ps.filter(p => p.vendedorId === v.id) })),
     ...(ps.some(p => !conocidos.has(p.vendedorId)) ? [{ clave: "sin", nombre: "Sin vendedor", ps: ps.filter(p => !conocidos.has(p.vendedorId)) }] : []),
   ];
-  return grupos.map(g => (
-    <Fila key={g.clave} icono="clientes" titulo={g.nombre} sub="5 camiones de la semana" {...resto.resumen(g.ps)} abierto={abierto("v|" + g.clave)} onToggle={() => toggle("v|" + g.clave)}>
-      <Camiones nombre={g.nombre} ps={g.ps} dias={dias} clave={g.clave} abierto={abierto} toggle={toggle} anidado {...resto} />
-    </Fila>
-  ));
+  return (
+    <>
+      {grupos.map(g => (
+        <Fila key={g.clave} icono="clientes" titulo={g.nombre} sub="5 camiones de la semana" {...resto.resumen(g.ps)} abierto={abierto("v|" + g.clave)} onToggle={() => toggle("v|" + g.clave)}>
+          <Camiones nombre={g.nombre} ps={g.ps} dias={dias} clave={g.clave} abierto={abierto} toggle={toggle} anidado {...resto} />
+        </Fila>
+      ))}
+      {mostrador.length > 0 && (
+        <Fila icono="deposito" titulo="Mostrador · retiro en depósito" sub="Ventas en el momento, sin camión" {...resto.resumen(mostrador)}
+          abierto={abierto("mostrador")} onToggle={() => toggle("mostrador")}>
+          <div style={{ paddingLeft: 14, borderLeft: "3px solid var(--line)", marginLeft: 6 }}>{mostrador.map(renderMostrador || resto.renderItem)}</div>
+        </Fila>
+      )}
+    </>
+  );
 }
 
 // Flechas para ir a la semana anterior o siguiente.
@@ -184,11 +200,19 @@ export function Pedidos() {
   const plana = lista || !!q; // buscando se ven todos los resultados, sin importar la semana
 
   const dias = camionesDeSemana(semana);
-  const enSemana = filtrados.filter(p => dias.includes(p.fechaEntrega));
-  const fuera = filtrados.length - enSemana.length;
+  const enSemana = filtrados.filter(p => !p.mostrador && dias.includes(p.fechaEntrega));
+  // Mostrador: lo vendido en la semana (lunes a domingo), sin camión.
+  const mostrador = filtrados.filter(p => p.mostrador && p.fechaEntrega >= semana && p.fechaEntrega <= sumarDias(semana, 6));
+  const fuera = filtrados.length - enSemana.length - mostrador.length;
   const [hoja, setHoja] = useState(null);
   useEffect(() => { if (hoja) window.print(); }, [hoja]);
-  const extra = puede.administrar(user) ? (ps, titulo, f) => <BotonHoja ps={ps} onClick={() => setHoja({ titulo, fecha: f, ps: ps.filter(enCarga), n: Date.now() })} /> : undefined;
+  const extra = puede.administrar(user) ? (ps, titulo, f, clave) => (
+    <span className="row" style={{ gap: 6 }}>
+      {db.usuarios.some(u => String(u.id) === clave) && <button className="btn sec sm" aria-label="Ordenar la carga del camión" title="Ordenar los clientes de este camión (1°, 2°, 3°…)"
+        onClick={() => go("ordenCarga", { vendedorId: clave, fecha: f, titulo })}><Icon n="pedidos" s={17} /></button>}
+      <BotonHoja ps={ps} onClick={() => setHoja({ titulo, fecha: f, ps: ps.filter(enCarga), n: Date.now() })} />
+    </span>
+  ) : undefined;
   const comun = { dias, abierto, toggle, extra, resumen: resumenPedidos, renderItem: p => <PedidoRow key={p.id} p={p} />, acciones: ps => <AutorizarTodos ps={ps} /> };
 
   return (
@@ -213,7 +237,7 @@ export function Pedidos() {
           <div className="card">
             {esVendedor
               ? <Camiones nombre={user.nombre} ps={enSemana} clave="yo" {...comun} />
-              : <PorVendedor ps={enSemana} {...comun} />}
+              : <PorVendedor ps={enSemana} mostrador={mostrador} {...comun} />}
           </div>
           {fuera > 0 && <p className="muted" style={{ marginTop: 10 }}>Hay {fuera} {fuera === 1 ? "pedido" : "pedidos"} en otras semanas. Cambiá de semana con las flechas o tocá “Ver como lista”.</p>}
         </>

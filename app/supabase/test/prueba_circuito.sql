@@ -552,4 +552,34 @@ do $$ begin perform devolver_pedido(current_setting('t.dev1')::bigint, '[{"linea
 exception when others then perform chequear(sqlerrm like 'Solo Administración%', 'depósito no puede registrar devoluciones'); end $$;
 reset role;
 
+-- ===== Venta de mostrador (cliente sin vendedor ni día) y orden de carga =====
+insert into clientes(codigo, nombre, saldo) values (96, 'Mostrador', 0);
+select set_config('t.c96', (select id::text from clientes where codigo = 96), false);
+select como('00000000-0000-0000-0000-000000000004'); set role authenticated;
+select set_config('t.mos', crear_pedido(current_setting('t.c96')::bigint, jsonb_build_array(jsonb_build_object('producto_id', current_setting('t.agua')::bigint, 'cant', 1)), '', 'mos-1')::text, false);
+select set_config('t.nomos', crear_pedido((select id from clientes where codigo = 1), jsonb_build_array(jsonb_build_object('producto_id', current_setting('t.agua')::bigint, 'cant', 1)), '', 'mos-2')::text, false);
+select chequear((select mostrador and fecha_entrega = fecha and vendedor_id is null and estado = 'pendiente' from pedidos where id = current_setting('t.mos')::bigint), 'admin a cliente sin vendedor ni día: venta de mostrador, sin camión');
+select chequear(not (select mostrador from pedidos where id = current_setting('t.nomos')::bigint), 'cliente con vendedor: va al camión como siempre');
+reset role;
+select como('00000000-0000-0000-0000-000000000003'); set role authenticated;
+select cambiar_estado(current_setting('t.mos')::bigint, 'preparado', 'Preparado');
+select cambiar_estado(current_setting('t.mos')::bigint, 'entregado', 'Retirado en depósito');
+select cambiar_estado(current_setting('t.nomos')::bigint, 'preparado', 'Preparado');
+do $$ begin perform cambiar_estado(current_setting('t.nomos')::bigint, 'entregado', 'x'); raise exception 'debió fallar';
+exception when others then perform chequear(sqlerrm like 'No tenés permiso%', 'depósito no entrega pedidos de camión'); end $$;
+reset role;
+select chequear((select saldo from clientes where id = current_setting('t.c96')::bigint) = -(select total from pedidos where id = current_setting('t.mos')::bigint), 'mostrador entregado por depósito: va a la cuenta corriente');
+select como('00000000-0000-0000-0000-000000000004'); set role authenticated;
+select registrar_cobro(current_setting('t.c96')::bigint, 100, 'efectivo');
+reset role;
+select chequear((select coalesce(comision, 0) = 0 and vendedor_id is null from cobros where cliente_id = current_setting('t.c96')::bigint), 'cobro de mostrador: sin comisión');
+select como('00000000-0000-0000-0000-000000000004'); set role authenticated;
+select ordenar_camion(array[(select id from clientes where codigo = 2), (select id from clientes where codigo = 1)]);
+reset role;
+select chequear((select orden_carga from clientes where codigo = 2) = 1 and (select orden_carga from clientes where codigo = 1) = 2, 'orden de carga guardado');
+select como('00000000-0000-0000-0000-000000000001'); set role authenticated;
+do $$ begin perform ordenar_camion(array[1]::bigint[]); raise exception 'debió fallar';
+exception when others then perform chequear(sqlerrm like 'Solo Administración%', 'vendedor no ordena camiones'); end $$;
+reset role;
+
 select 'TODAS LAS PRUEBAS PASARON' as resultado;

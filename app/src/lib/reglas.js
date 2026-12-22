@@ -68,6 +68,13 @@ export const habilVecino = (iso, dir) => { let f = sumarDias(iso, dir); while (d
 export const nombreCamion = iso => `Camión ${nombreDia(iso)}`;
 // Camiones de la semana que empieza el lunes `lunes`: martes a sábado.
 export const camionesDeSemana = lunes => [1, 2, 3, 4, 5].map(n => sumarDias(lunes, n));
+// Venta de mostrador / retiro en depósito: Administración o Gerencia le venden a un cliente sin vendedor ni día.
+// No va a ningún camión, no genera comisión y la entrega Depósito.
+export const esMostrador = (user, c) => ["admin", "gerencia"].includes(user.rol) && !c?.vendedorId && !c?.dia;
+// Día de visita de los clientes que van en el camión de esa fecha (Lun→Mié, Mar→Jue, Mié→Vie, Jue→Sáb, Vie→Mar).
+export const diaDeCamion = iso => ({ 3: "Lunes", 4: "Martes", 5: "Miércoles", 6: "Jueves", 2: "Viernes" })[diaSemana(iso)];
+// Orden de carga dentro de un camión: el lugar guardado del cliente; los que no tienen lugar van al final.
+export const lugarDe = (clientes, p) => clientes.find(c => c.id === p.clienteId)?.ordenCarga ?? Infinity;
 export const cerrado = p => ["entregado", "anulado", "rechazado"].includes(p.estado);
 
 export const ROLES = {
