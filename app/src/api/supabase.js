@@ -45,7 +45,7 @@ const mapUsuario = p => ({ id: p.id, nombre: p.nombre, rol: p.rol, usuario: p.us
 const unoDe = x => (Array.isArray(x) ? x[0] : x) ?? null;
 const costoDe = x => num(unoDe(x)?.costo ?? null);
 const mapProducto = p => ({ id: p.id, costo: costoDe(p.producto_costos), nombre: p.nombre, categoria: p.categoria, precio: num(p.precio), stock: p.stock, stockMin: p.stock_min, stockContado: p.stock_contado, tramos: p.tramos || [], foto: p.foto_url, activo: p.activo, oferta: !!p.oferta });
-const mapCliente = c => ({ id: c.id, codigo: c.codigo, nombre: c.nombre, dir: c.dir, cuit: c.cuit, tel: c.tel, localidad: c.localidad, dia: c.dia, vendedorId: c.vendedor_id, saldo: num(c.saldo), ultimoPago: c.ultimo_pago, obs: c.obs });
+const mapCliente = c => ({ id: c.id, codigo: c.codigo, nombre: c.nombre, dir: c.dir, cuit: c.cuit, tel: c.tel, localidad: c.localidad, dia: c.dia, vendedorId: c.vendedor_id, ordenCarga: c.orden_carga ?? null, saldo: num(c.saldo), ultimoPago: c.ultimo_pago, obs: c.obs });
 const mapLinea = l => ({
   id: l.id, costo: costoDe(l.linea_costos), productoId: l.producto_id, nombre: l.nombre, cant: l.cant, precio: num(l.precio), pct: num(l.pct), manual: l.manual, total: num(l.total),
   precioLista: l.precio_lista == null ? null : num(l.precio_lista), precioEstado: l.precio_estado, cambiadoPor: l.precio_cambiado_por, cambiadoEn: l.precio_cambiado_en,
@@ -53,7 +53,7 @@ const mapLinea = l => ({
   // Historial de precios: solo lo devuelve la base a Administración y Gerencia (a los demás les llega vacío).
   log: (l.pedido_linea_precio_log || []).sort((a, b) => a.id - b.id).map(h => ({ campo: h.campo, accion: h.accion, usuarioId: h.usuario_id, antes: num(h.precio_antes), despues: num(h.precio_despues), fecha: h.creado_en })),
 });
-const mapPedido = p => ({ id: p.id, clienteId: p.cliente_id, vendedorId: p.vendedor_id, fecha: p.fecha, fechaEntrega: p.fecha_entrega, creado: p.creado, estado: p.estado, total: num(p.total), obs: p.obs, hechos: p.hechos || [], historial: p.historial || [], salio: p.salio,
+const mapPedido = p => ({ id: p.id, clienteId: p.cliente_id, vendedorId: p.vendedor_id, fecha: p.fecha, fechaEntrega: p.fecha_entrega, mostrador: !!p.mostrador, creado: p.creado, estado: p.estado, total: num(p.total), obs: p.obs, hechos: p.hechos || [], historial: p.historial || [], salio: p.salio,
   // Devoluciones del pedido: solo las devuelve la base a Administración y Gerencia.
   devoluciones: (p.pedido_devoluciones || []).sort((a, b) => a.id - b.id).map(d => ({ id: d.id, fecha: d.creado_en, usuarioId: d.usuario_id, monto: num(d.monto), completa: d.completa, motivo: d.motivo, lineas: (d.pedido_devolucion_lineas || []).map(x => ({ nombre: x.nombre, cant: x.cant, monto: num(x.monto) })) })),
   descuentoTotal: num(p.descuento_total) || 0, descTotalEstado: p.desc_total_estado, descTotalPor: p.desc_total_por, descTotalEn: p.desc_total_en,
@@ -183,6 +183,11 @@ export const api = {
   async cambiarEstado(user, pedidoId, estado, txt) {
     const { error } = await sb.rpc("cambiar_estado", { p_pedido: pedidoId, p_estado: estado, p_txt: txt }); err(error);
     await recargar("pedidos", "productos", "clientes");
+  },
+  // Orden de carga de un camión: ids de clientes en el orden deseado.
+  async ordenarCamion(user, clienteIds) {
+    const { error } = await sb.rpc("ordenar_camion", { p_clientes: clienteIds }); err(error);
+    await recargar("clientes");
   },
   // ---- Feriados y cambios de ruta (Administración y Gerencia) ----
   async guardarFeriado(user, { fecha, nombre }) {

@@ -15,6 +15,7 @@ import Resumen from "./views/Resumen.jsx";
 import Cierre from "./views/Cierre.jsx";
 import HojaRuta from "./views/HojaRuta.jsx";
 import Feriados from "./views/Feriados.jsx";
+import OrdenCarga from "./views/OrdenCarga.jsx";
 import { sincronizar, useConexion } from "./lib/offline";
 import { guardarScroll, olvidarVistas } from "./lib/vista";
 import { Icon, Avatar } from "./views/icons.jsx";
@@ -32,7 +33,7 @@ const TABS = {
 const VIEWS = {
   inicio: Inicio, clientes: Clientes, cliente: ClienteDetalle, catalogo: Catalogo, confirmar: Confirmar,
   pedidos: Pedidos, pedido: PedidoDetalle, deposito: Deposito, depoPedido: DepoPedido,
-  articulos: Articulos, usuarios: Usuarios, caja: Caja, resumen: Resumen, cierre: Cierre, hoja: HojaRuta, feriados: Feriados,
+  articulos: Articulos, usuarios: Usuarios, caja: Caja, resumen: Resumen, cierre: Cierre, hoja: HojaRuta, feriados: Feriados, ordenCarga: OrdenCarga,
 };
 
 export default function App() {
@@ -72,7 +73,7 @@ export default function App() {
 
   const View = VIEWS[nav.view] || Inicio;
   const tabs = TABS[user.rol];
-  const activo = { cliente: nav.params.desde === "hoja" ? "hoja" : "clientes", confirmar: "catalogo", pedido: "pedidos", depoPedido: "deposito", feriados: "pedidos", cierre: "resumen" }[nav.view] || nav.view;
+  const activo = { cliente: nav.params.desde === "hoja" ? "hoja" : "clientes", confirmar: "catalogo", pedido: "pedidos", depoPedido: "deposito", feriados: "pedidos", ordenCarga: "pedidos", cierre: "resumen" }[nav.view] || nav.view;
   const cartCount = Object.values(cart.items).reduce((a, b) => a + b, 0);
 
   return (
